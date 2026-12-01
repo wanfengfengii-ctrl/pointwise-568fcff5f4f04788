@@ -42,6 +42,9 @@ python3 -B incident.py
 | `/bind` | `program_id`、`headset_id`、`reader_id`。 | `program_id`、`headset_id`、`reader_id`、`microphone_id`。 |
 | `/audio` | `program_id`、`frame_no`，公开领取时省略 `headset_id`，个人返听时提供 `headset_id`。 | 交付对象。 |
 | `/replay` | `delivery_id`，为正整数。 | 原交付对象，含原交付号。 |
+| `/withdraw-voice` | `program_id`、`frame_no`、`microphone_id`。 | `withdrawal_id`、`receipt_order`。同帧同话筒重复办理返回原执。 |
+
+撤声后未知引用返回 `404`。`/audio` 在原交付对象中以 `used_microphone_ids` 列出实际纳入的不同话筒标识，未撤话筒和伴读照常计入，个人返听再排除本人话筒；全部撤完只剩伴读。用过已撤话筒的原交付号在 `/replay` 返回 `410`，并带 `withdrawal_id`。详见 `VOICE_WITHDRAWAL.md`。
 
 例如，发布样例节目后，封存样例第一帧使用以下请求体。
 

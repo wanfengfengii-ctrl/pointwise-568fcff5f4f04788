@@ -3,9 +3,10 @@ import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from delivery.ledger import DeliveryLedger
-from delivery.replay import UnknownDelivery, replay_audio
+from delivery.replay import UnknownDelivery, WithdrawnDelivery, replay_audio
 from delivery.runtime import LiveRuntime, open_runtime
 from delivery.take import FrameNotReceived, take_audio
+from delivery.withdrawal import UnknownMicrophone, withdraw_voice
 from headset.bind import bind_headset
 from headset.lookup import UnboundHeadset
 from headset.roster import InvalidBinding
@@ -20,7 +21,7 @@ from show.roster import require_identifier
 from show.store import ProgramStore, UnknownProgram
 
 
-ROUTES = {'/program', '/seal', '/accept', '/bind', '/audio', '/replay'}
+ROUTES = {'/program', '/seal', '/accept', '/bind', '/audio', '/replay', '/withdraw-voice'}
 ERRORS = {
     ProgramConflict: (409, 'PROGRAM_CONFLICT'),
     UnknownProgram: (404, 'PROGRAM_NOT_FOUND'),
@@ -30,8 +31,10 @@ ERRORS = {
     ReceiptConflict: (409, 'RECEIPT_CONFLICT'),
     InvalidBinding: (400, 'INVALID_BINDING'),
     FrameNotReceived: (404, 'FRAME_NOT_RECEIVED'),
+    UnknownMicrophone: (404, 'MICROPHONE_NOT_FOUND'),
     UnboundHeadset: (404, 'HEADSET_UNBOUND'),
     UnknownDelivery: (404, 'DELIVERY_NOT_FOUND'),
+    WithdrawnDelivery: (410, 'DELIVERY_WITHDRAWN'),
 }
 
 
@@ -95,6 +98,12 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
                 require_identifier(payload['reader_id'], 'reader_id'),
             ).to_dict()
         frame_no = require_frame_no(payload.get('frame_no'))
+        if self.path == '/withdraw-voice':
+            _require_fields(payload, {'program_id', 'frame_no', 'microphone_id'})
+            return withdraw_voice(
+                programs, ReceiptCatalog(db), DeliveryLedger(db), program_id, frame_no,
+                require_identifier(payload['microphone_id'], 'microphone_id'),
+            ).to_dict()
         if self.path == '/seal':
             _require_fields(payload, {'program_id', 'frame_no', 'tracks'})
             frame = self.server.runtime.source.submit(programs.require(program_id), frame_no, payload['tracks'])
@@ -123,7 +132,10 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
             if failure is None:
                 raise
             status, code = failure
-            self._reply(status, {'error': code, 'message': str(exc)})
+            body = {'error': code, 'message': str(exc)}
+            if isinstance(exc, WithdrawnDelivery):
+                body['withdrawal_id'] = exc.withdrawal_id
+            self._reply(status, body)
             return
         except TimeoutError:
             self._reply(408, {'error': 'REQUEST_TIMEOUT', 'message': 'request body timed out'})

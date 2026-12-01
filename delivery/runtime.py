@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Iterator
 
 from delivery.ledger import DeliveryLedger
+from delivery.withdrawal import WithdrawalStore
 from headset.store import BindingStore
 from production.source import SourceSession
 from receipt.catalog import ReceiptCatalog
@@ -45,6 +46,7 @@ def open_runtime(database: str | Path) -> LiveRuntime:
                 ReceiptCatalog(db).initialize()
                 BindingStore(db).initialize()
                 DeliveryLedger(db).initialize()
+                WithdrawalStore(db).initialize()
     except BaseException:
         runtime.close()
         raise

@@ -39,7 +39,7 @@ class ReceiptCatalog:
             )
         ''')
 
-    def _row(self, program_id: str, frame_no: int) -> tuple | None:
+    def row(self, program_id: str, frame_no: int) -> tuple | None:
         return self.db.execute('''
             SELECT receipt_order, packet FROM receipts
             WHERE program_id = ? AND frame_no = ?
@@ -50,7 +50,7 @@ class ReceiptCatalog:
         key = frame.provenance
         with self.db:
             self.db.execute('BEGIN IMMEDIATE')
-            existing = self._row(key.program_id, key.frame_no)
+            existing = self.row(key.program_id, key.frame_no)
             if existing is not None:
                 receipt_order, packet = existing
                 if packet != verified.canonical_packet:
@@ -65,8 +65,14 @@ class ReceiptCatalog:
             ''', (key.program_id, str(key.frame_no), receipt_order, verified.canonical_packet))
         return AcceptedFrame(frame, receipt_order)
 
+    def rewrite(self, program_id: str, frame_no: int, packet: str) -> None:
+        self.db.execute('''
+            UPDATE receipts SET packet = ?
+            WHERE program_id = ? AND frame_no = ?
+        ''', (packet, program_id, str(frame_no)))
+
     def find(self, program_id: str, frame_no: int) -> AcceptedFrame | None:
-        row = self._row(program_id, frame_no)
+        row = self.row(program_id, frame_no)
         if row is None:
             return None
         receipt_order, packet = row
